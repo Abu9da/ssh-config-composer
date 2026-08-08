@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=../lib/compose.sh
+. "$SCRIPT_DIR/../lib/compose.sh"
+
+FRAGMENT_DIR=""
+OUTPUT=""
+STRICT=0
+
+usage() {
+  cat <<'EOF'
+Usage: ssh-config-build --fragments DIR [--output FILE] [--strict]
+
+Compose ordered *.conf fragments into one ssh_config.
+
+Options:
+  --fragments DIR  Directory containing fragments (required).
+  --output FILE    Write composed config to FILE instead of stdout.
+  --strict         Fail when a fragment lacks Host or Match.
+  --help           Show this help text.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --fragments)
+      if [ "$#" -lt 2 ]; then
+        printf 'error: --fragments requires a directory\n' >&2
+        exit 2
+      fi
+      FRAGMENT_DIR=$2
+      shift 2
+      ;;
+    --output)
+      if [ "$#" -lt 2 ]; then
+        printf 'error: --output requires a file\n' >&2
+        exit 2
+      fi
+      OUTPUT=$2
+      shift 2
+      ;;
+    --strict)
+      STRICT=1
+      shift
+      ;;
+    --help|-h)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'error: unknown option: %s\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ -z "$FRAGMENT_DIR" ]; then
+  printf 'error: --fragments is required\n' >&2
+  usage >&2
+  exit 2
+fi
+
+if [ ! -d "$FRAGMENT_DIR" ]; then
+  printf 'error: fragment directory not found: %s\n' "$FRAGMENT_DIR" >&2
+  exit 1
+fi
+
+if [ -n "$OUTPUT" ]; then
+  output_dir=$(dirname -- "$OUTPUT")
+  mkdir -p -- "$output_dir"
+  tmp_file=$(mktemp "$output_dir/.ssh-config-build.XXXXXX")
+  trap 'rm -f -- "$tmp_file"' EXIT
+  if ! compose_config "$FRAGMENT_DIR" "$STRICT" > "$tmp_file"; then
+    exit 1
+  fi
+  mv -- "$tmp_file" "$OUTPUT"
+  trap - EXIT
+else
+  compose_config "$FRAGMENT_DIR" "$STRICT"
+fi
