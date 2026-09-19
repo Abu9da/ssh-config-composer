@@ -66,8 +66,40 @@ test_strict_rejects_unmanaged() {
   rm -rf "$dir"
 }
 
+test_output_file() {
+  local dir
+  dir=$(mktemp -d)
+  cat > "$dir/10-base.conf" <<'EOF'
+Host *
+    ServerAliveInterval 30
+EOF
+  if "$BIN" --fragments "$dir" --output "$dir/ssh_config" >/dev/null 2>&1; then
+    if grep -q "# fragment: 10-base.conf" "$dir/ssh_config"; then
+      pass "writes output file"
+    else
+      fail "writes output file"
+    fi
+  else
+    fail "writes output file"
+  fi
+  rm -rf "$dir"
+}
+
+test_empty_directory() {
+  local dir
+  dir=$(mktemp -d)
+  if "$BIN" --fragments "$dir" >/dev/null 2>&1; then
+    fail "empty fragment directory is an error"
+  else
+    pass "empty fragment directory is an error"
+  fi
+  rm -rf "$dir"
+}
+
 test_order
 test_strict_rejects_unmanaged
+test_output_file
+test_empty_directory
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 if [ "$FAIL" -ne 0 ]; then
