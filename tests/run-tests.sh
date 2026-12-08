@@ -96,10 +96,31 @@ test_empty_directory() {
   rm -rf "$dir"
 }
 
+test_non_strict_skips_unmanaged() {
+  local dir out
+  dir=$(mktemp -d)
+  cat > "$dir/10-base.conf" <<'EOF'
+Host *
+    ServerAliveInterval 30
+EOF
+  printf 'Port 2222\n' > "$dir/50-bad.conf"
+  if out=$("$BIN" --fragments "$dir" 2>&1); then
+    assert_contains "$out" "# fragment: 10-base.conf" "keeps managed fragment"
+    case "$out" in
+      *"warning: skipped 50-bad.conf"*) pass "warns about skipped fragment" ;;
+      *) fail "warns about skipped fragment" ;;
+    esac
+  else
+    fail "non-strict skips unmanaged fragment"
+  fi
+  rm -rf "$dir"
+}
+
 test_order
 test_strict_rejects_unmanaged
 test_output_file
 test_empty_directory
+test_non_strict_skips_unmanaged
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 if [ "$FAIL" -ne 0 ]; then
